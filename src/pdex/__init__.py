@@ -111,9 +111,15 @@ def _build_group_gene_map(
         log.warning(msg)
         warnings.warn(msg, UserWarning, stacklevel=3)
 
-    mapping = mapping[~missing_var].copy()
-    mapping["VAR_INDEX"] = mapping[gene_col].map(gene_idx_map)
-    return mapping.set_index(groupby)["VAR_INDEX"].to_dict()
+    # Look indices up by value rather than with `Series.map`: on a categorical
+    # column `map` maps the categories, so one left behind by the filters above
+    # (the control label, a skipped gene) becomes NaN and turns every index
+    # into a float.
+    mapping = mapping[~missing_var]
+    return {
+        group: gene_idx_map[gene]
+        for group, gene in zip(mapping[groupby], mapping[gene_col])
+    }
 
 
 def _unique_groups(

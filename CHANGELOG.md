@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.3.1]
+
+### Fixed
+
+- `"on_target"` mode no longer fails when `gene_col` is a categorical column holding a
+  category that is not in `adata.var_names` (typically the control label, or a target
+  gene that is skipped as missing). `_build_group_gene_map` used `Series.map`, which on
+  a categorical maps the categories: the stray category became `NaN` and turned every
+  gene index into a float, so slicing `adata.X` raised `ValueError: Inexact indices into
+  sparse matrices are not allowed` (sparse) or `IndexError` (dense). Indices are now
+  looked up by value.
+
+### Tests
+
+- Added regression coverage for a categorical `gene_col` in `"on_target"` mode, dense
+  and sparse (`tests/test_pdex.py`), and unit tests for `_build_group_gene_map`
+  (`tests/test_internals.py`).
+
 ## [0.3.0] 
 
 ### Removed
