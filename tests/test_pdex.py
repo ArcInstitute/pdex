@@ -628,6 +628,45 @@ class TestPdexOnTargetValidation:
         )  # control + A excluded
 
 
+class TestPdexOnTargetCategoricalGeneCol:
+    """gene_col stored as a categorical, as it is after an .h5ad round trip."""
+
+    @staticmethod
+    def _run(adata):
+        return pdex(
+            adata,
+            groupby="guide",
+            mode="on_target",
+            gene_col="target_gene",
+            is_log1p=False,
+        )
+
+    @pytest.mark.parametrize("fixture", ["on_target_adata", "on_target_adata_sparse"])
+    def test_control_label_category_matches_object(self, fixture, request):
+        """A control label that is a category but not a gene must not break slicing."""
+        adata = request.getfixturevalue(fixture).copy()
+        is_control = adata.obs["guide"] == DEFAULT_REFERENCE
+        adata.obs.loc[is_control, "target_gene"] = DEFAULT_REFERENCE
+        expected = self._run(adata)
+
+        adata.obs["target_gene"] = adata.obs["target_gene"].astype("category")
+        result = self._run(adata)
+
+        assert result.equals(expected)
+
+    @pytest.mark.parametrize("fixture", ["on_target_adata", "on_target_adata_sparse"])
+    def test_unknown_gene_category_warns_and_skips(self, fixture, request):
+        """A skipped gene that stays behind as a category must not break the rest."""
+        adata = request.getfixturevalue(fixture).copy()
+        adata.obs.loc[adata.obs["guide"] == "A", "target_gene"] = "not_a_real_gene"
+        adata.obs["target_gene"] = adata.obs["target_gene"].astype("category")
+
+        with pytest.warns(UserWarning, match="not_a_real_gene"):
+            result = self._run(adata)
+
+        assert result["target"].to_list() == ["B"]
+
+
 class TestPdexValidation:
     def test_negative_epsilon_raises(self, small_adata):
         with pytest.raises(ValueError, match="epsilon must be non-negative"):

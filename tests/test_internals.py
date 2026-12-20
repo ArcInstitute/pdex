@@ -4,7 +4,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from pdex import _identify_reference_index, _unique_groups, _validate_groupby
+from pdex import (
+    _build_group_gene_map,
+    _identify_reference_index,
+    _unique_groups,
+    _validate_groupby,
+)
 
 
 class TestValidateGroupby:
@@ -62,3 +67,51 @@ class TestUniqueGroups:
         # Length preserved, NaN cells get -1
         assert len(indices) == 4
         assert (indices[[1, 3]] == -1).all()
+
+
+class TestBuildGroupGeneMap:
+    VAR_NAMES = pd.Index(["gene_0", "gene_1", "gene_2"])
+
+    @staticmethod
+    def _obs(genes, categorical=False):
+        obs = pd.DataFrame(
+            {"guide": ["non-targeting", "A", "A", "B"], "target_gene": genes}
+        )
+        if categorical:
+            obs["target_gene"] = obs["target_gene"].astype("category")
+        return obs
+
+    def test_basic(self):
+        obs = self._obs(["non-targeting", "gene_1", "gene_1", "gene_2"])
+        result = _build_group_gene_map(
+            obs, "guide", "target_gene", "non-targeting", self.VAR_NAMES
+        )
+        assert result == {"A": 1, "B": 2}
+        assert all(isinstance(idx, int) for idx in result.values())
+
+    def test_categorical_with_control_category(self):
+        """The control label stays behind as a category that is not a gene.
+
+        Indices must still be integers: a float index cannot slice ``adata.X``.
+        """
+        obs = self._obs(
+            ["non-targeting", "gene_1", "gene_1", "gene_2"], categorical=True
+        )
+        result = _build_group_gene_map(
+            obs, "guide", "target_gene", "non-targeting", self.VAR_NAMES
+        )
+        assert result == {"A": 1, "B": 2}
+        assert all(isinstance(idx, int) for idx in result.values())
+
+    def test_categorical_with_missing_gene_category(self):
+        """A skipped gene stays behind as a category; the rest map to integers."""
+        obs = self._obs(
+            ["gene_0", "not_a_real_gene", "not_a_real_gene", "gene_2"],
+            categorical=True,
+        )
+        with pytest.warns(UserWarning, match="not_a_real_gene"):
+            result = _build_group_gene_map(
+                obs, "guide", "target_gene", "non-targeting", self.VAR_NAMES
+            )
+        assert result == {"B": 2}
+        assert all(isinstance(idx, int) for idx in result.values())
